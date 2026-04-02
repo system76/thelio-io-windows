@@ -86,7 +86,7 @@ fn driver() -> io::Result<()> {
     ).unwrap_or(String::new());
 
     let curve = match (sys_vendor.as_str(), product_version.as_str()) {
-        ("System76", "thelio-mira-r1" | "thelio-mira-r2" | "thelio-mira-r3"
+            ("System76",  "thelio-r1" | "thelio-r2" | "thelio-mira-r1" | "thelio-mira-r2" | "thelio-mira-r3"
                    | "thelio-mira-b1" | "thelio-mira-b2" | "thelio-mira-b3" | "thelio-mira-b4") => {
             debug!("{} {} uses standard fan curve", sys_vendor, product_version);
             FanCurve::standard()
@@ -114,26 +114,28 @@ fn driver() -> io::Result<()> {
         )),
     };
 
-    let mut ios = Vec::new();
+ let mut ios = Vec::new();
     for port_info in serialport::available_ports()? {
-        match port_info.port_type {
+        let is_thelio_io = match &port_info.port_type {
             serialport::SerialPortType::UsbPort(usb_info) => {
-                if usb_info.vid == 0x1209 && usb_info.pid == 0x1776 {
-                    debug!("Thelio Io at {}", port_info.port_name);
-
-                    let port = serialport::new(port_info.port_name, 115200)
-                        .timeout(Duration::from_millis(1))
-                        .open()?;
-
-                    let mut io = Io::new(port, 1000);
-                    io.reset().map_err(|err| io::Error::new(
-                        io::ErrorKind::Other,
-                        err
-                    ))?;
-                    ios.push(io);
-                }
+                usb_info.vid == 0x1209 && usb_info.pid == 0x1776
             },
-            _ => (),
+            _ => port_info.port_name == "COM3",
+        };
+
+        if is_thelio_io {
+            debug!("Thelio Io at {}", port_info.port_name);
+
+            let port = serialport::new(port_info.port_name.clone(), 115200)
+                .timeout(Duration::from_millis(1))
+                .open()?;
+
+            let mut io = Io::new(port, 1000);
+            io.reset().map_err(|err| io::Error::new(
+                io::ErrorKind::Other,
+                err
+            ))?;
+            ios.push(io);
         }
     }
 
